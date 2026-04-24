@@ -1,0 +1,318 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Trip Expense Estimator</title>
+    <style>
+        * {
+            box-sizing: border-box;
+            font-family: system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+        }
+        body {
+            background: #f5f7fb;
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            justify-content: center;
+        }
+        .widget {
+            max-width: 800px;
+            width: 100%;
+            background: white;
+            border-radius: 24px;
+            padding: 24px;
+            box-shadow: 0 8px 24px rgba(0,0,0,0.05);
+        }
+        h1 {
+            font-size: 1.8rem;
+            margin-top: 0;
+            margin-bottom: 8px;
+        }
+        .sub {
+            color: #666;
+            margin-bottom: 24px;
+            border-left: 3px solid #2e7bff;
+            padding-left: 12px;
+        }
+        .expense-row {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin-bottom: 12px;
+            align-items: flex-end;
+            background: #f9fafc;
+            padding: 12px;
+            border-radius: 16px;
+        }
+        .expense-row input, .expense-row select {
+            padding: 10px 12px;
+            border: 1px solid #ddd;
+            border-radius: 12px;
+            font-size: 14px;
+            background: white;
+        }
+        .category { flex: 2; min-width: 120px; }
+        .cost { flex: 1; min-width: 100px; }
+        .qty { flex: 0.8; min-width: 80px; }
+        .currency { flex: 0.8; min-width: 80px; }
+        .subtotal { flex: 1; font-weight: 600; background: #eef2ff; padding: 10px 12px; border-radius: 12px; text-align: right; }
+        .remove-btn {
+            background: #fee2e2;
+            border: none;
+            border-radius: 40px;
+            width: 32px;
+            height: 32px;
+            font-size: 18px;
+            cursor: pointer;
+            color: #b91c1c;
+            font-weight: bold;
+        }
+        .add-btn {
+            background: #2e7bff;
+            color: white;
+            border: none;
+            padding: 10px 20px;
+            border-radius: 40px;
+            font-size: 14px;
+            font-weight: 500;
+            cursor: pointer;
+            margin: 16px 0 20px;
+        }
+        .total {
+            background: #1e293b;
+            color: white;
+            padding: 16px 20px;
+            border-radius: 20px;
+            font-size: 1.6rem;
+            font-weight: bold;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .total span:first-child {
+            font-size: 1rem;
+            font-weight: normal;
+            opacity: 0.8;
+        }
+        .footer-note {
+            font-size: 12px;
+            color: #888;
+            margin-top: 24px;
+            text-align: center;
+            border-top: 1px solid #eee;
+            padding-top: 16px;
+        }
+        select, input {
+            transition: 0.1s;
+        }
+        @media (max-width: 640px) {
+            .expense-row {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .remove-btn {
+                align-self: flex-end;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="widget">
+    <h1>✈️ Trip Expense Estimator</h1>
+    <div class="sub">Add categories, quantities, and costs — total updates live</div>
+
+    <div id="expenses-container">
+        <!-- rows will appear here -->
+    </div>
+
+    <button class="add-btn" id="add-row-btn">+ Add expense category</button>
+
+    <div class="total">
+        <span>💰 Total estimated budget</span>
+        <span id="grand-total">0.00</span>
+    </div>
+    <div class="footer-note">
+        💡 All amounts in selected currency. No live conversion – use the dropdown to change currency manually.
+    </div>
+</div>
+
+<script>
+    // Default currency symbol
+    let currentCurrency = "USD";
+    const currencySymbols = {
+        USD: "$", EUR: "€", GBP: "£", JPY: "¥", CAD: "C$", AUD: "A$", CHF: "CHF", CNY: "¥"
+    };
+
+    // Store all rows
+    let rows = [];
+
+    // Get container
+    const container = document.getElementById("expenses-container");
+
+    // Helper: format number as currency
+    function formatCurrency(amount) {
+        return currencySymbols[currentCurrency] + amount.toFixed(2);
+    }
+
+    // Update total and all subtotals
+    function updateAll() {
+        let total = 0;
+        for (let i = 0; i < rows.length; i++) {
+            const row = rows[i];
+            const cost = parseFloat(row.costEl.value) || 0;
+            const qty = parseFloat(row.qtyEl.value) || 0;
+            const subtotal = cost * qty;
+            row.subtotalEl.innerText = formatCurrency(subtotal);
+            total += subtotal;
+        }
+        document.getElementById("grand-total").innerText = formatCurrency(total);
+    }
+
+    // Change currency for all displayed amounts
+    function changeCurrency(currencyCode) {
+        currentCurrency = currencyCode;
+        updateAll();
+    }
+
+    // Remove a row
+    function removeRow(index) {
+        rows[index].rowEl.remove();
+        rows.splice(index, 1);
+        updateAll();
+    }
+
+    // Create a new expense row
+    function addExpenseRow(category = "", cost = "", quantity = "1", currency = currentCurrency) {
+        const rowDiv = document.createElement("div");
+        rowDiv.className = "expense-row";
+
+        // Category input
+        const catInput = document.createElement("input");
+        catInput.type = "text";
+        catInput.placeholder = "e.g., Flight, Hotel";
+        catInput.className = "category";
+        catInput.value = category;
+
+        // Cost input
+        const costInput = document.createElement("input");
+        costInput.type = "number";
+        costInput.placeholder = "Cost per unit";
+        costInput.className = "cost";
+        costInput.value = cost;
+        costInput.step = "any";
+
+        // Quantity input
+        const qtyInput = document.createElement("input");
+        qtyInput.type = "number";
+        qtyInput.placeholder = "Qty";
+        qtyInput.className = "qty";
+        qtyInput.value = quantity;
+        qtyInput.step = "1";
+        qtyInput.min = "0";
+
+        // Currency selector (per row – but we'll keep global for simplicity)
+        // For simplicity, we use a global currency dropdown. But if you want per‑row currency, that's also possible.
+        // Here we'll add a hidden field that references the global currency.
+        const currencySelect = document.createElement("select");
+        currencySelect.className = "currency";
+        const currencies = ["USD", "EUR", "GBP", "JPY", "CAD", "AUD", "CHF", "CNY"];
+        currencies.forEach(curr => {
+            const opt = document.createElement("option");
+            opt.value = curr;
+            opt.innerText = curr;
+            if (curr === currentCurrency) opt.selected = true;
+            currencySelect.appendChild(opt);
+        });
+        currencySelect.addEventListener("change", (e) => {
+            changeCurrency(e.target.value);
+        });
+
+        // Subtotal display
+        const subtotalSpan = document.createElement("div");
+        subtotalSpan.className = "subtotal";
+        subtotalSpan.innerText = formatCurrency(0);
+
+        // Remove button
+        const removeBtn = document.createElement("button");
+        removeBtn.innerText = "✕";
+        removeBtn.className = "remove-btn";
+        removeBtn.onclick = () => {
+            const idx = rows.findIndex(r => r.rowEl === rowDiv);
+            if (idx !== -1) removeRow(idx);
+        };
+
+        rowDiv.appendChild(catInput);
+        rowDiv.appendChild(costInput);
+        rowDiv.appendChild(qtyInput);
+        rowDiv.appendChild(currencySelect);
+        rowDiv.appendChild(subtotalSpan);
+        rowDiv.appendChild(removeBtn);
+
+        container.appendChild(rowDiv);
+
+        // Store row object
+        const rowObj = {
+            rowEl: rowDiv,
+            categoryEl: catInput,
+            costEl: costInput,
+            qtyEl: qtyInput,
+            currencySelect: currencySelect,
+            subtotalEl: subtotalSpan
+        };
+
+        // Add event listeners to update
+        const updateRow = () => updateAll();
+        costInput.addEventListener("input", updateRow);
+        qtyInput.addEventListener("input", updateRow);
+        catInput.addEventListener("input", updateRow); // not needed for total but keeps consistency
+
+        rows.push(rowObj);
+        updateAll();
+        return rowObj;
+    }
+
+    // Add initial example rows
+    addExpenseRow("Flight (round trip)", "800", "1");
+    addExpenseRow("Hotel (per night)", "120", "5");
+    addExpenseRow("Meals (per day)", "40", "7");
+    addExpenseRow("Local transport", "15", "7");
+
+    // Add row button
+    document.getElementById("add-row-btn").addEventListener("click", () => {
+        addExpenseRow("", "", "1");
+    });
+
+    // Global currency change – we need to add a global selector at top?
+    // Actually each row has its own currency dropdown, but they all control the same global variable.
+    // Let's also add a default note: The first row's currency select will control all.
+    // But better: add a separate global currency picker.
+    // I'll add one above the add button.
+    const globalCurrencyDiv = document.createElement("div");
+    globalCurrencyDiv.style.marginBottom = "16px";
+    globalCurrencyDiv.style.display = "flex";
+    globalCurrencyDiv.style.alignItems = "center";
+    globalCurrencyDiv.style.gap = "12px";
+    globalCurrencyDiv.innerHTML = `<label style="font-weight:500;">Widget currency:</label>`;
+    const globalSelect = document.createElement("select");
+    const currencies = ["USD", "EUR", "GBP", "JPY", "CAD", "AUD", "CHF", "CNY"];
+    currencies.forEach(curr => {
+        const opt = document.createElement("option");
+        opt.value = curr;
+        opt.innerText = curr;
+        if (curr === "USD") opt.selected = true;
+        globalSelect.appendChild(opt);
+    });
+    globalSelect.addEventListener("change", (e) => {
+        changeCurrency(e.target.value);
+        // Also update all row currency selects to match global
+        for (let row of rows) {
+            row.currencySelect.value = e.target.value;
+        }
+    });
+    globalCurrencyDiv.appendChild(globalSelect);
+    const addBtn = document.getElementById("add-row-btn");
+    addBtn.parentNode.insertBefore(globalCurrencyDiv, addBtn);
+</script>
+</body>
+</html>
